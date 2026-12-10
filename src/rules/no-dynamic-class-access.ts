@@ -1,5 +1,6 @@
 import type { Rule } from 'eslint';
 
+import { isCssModuleReference } from '../utils/css-module-reference';
 import { resolveCssModulePath } from '../utils/css-parser';
 
 /**
@@ -61,6 +62,7 @@ const rule: Rule.RuleModule = {
 
         const objectName = node.object.name;
         if (!cssModuleImports.has(objectName)) return;
+        if (!isCssModuleReference(context, node.object)) return;
 
         // String/number literals are static — styles['container'] is fine
         if (node.property.type === 'Literal') return;

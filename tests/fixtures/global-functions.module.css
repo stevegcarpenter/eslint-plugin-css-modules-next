@@ -1,0 +1,9 @@
+.button {
+  :global(:where(.theme-root).dark-theme) & {
+    color: inherit;
+  }
+
+  :global(:is(:where(.theme-root), .light-theme)) & {
+    color: initial;
+  }
+}
