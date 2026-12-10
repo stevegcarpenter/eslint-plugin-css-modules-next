@@ -5,6 +5,7 @@ import type { Rule } from 'eslint';
 import type { LocalsConvention } from '../types';
 import { localsConventionSchema } from '../types';
 import { getCachedClassNames } from '../utils/css-cache';
+import { isCssModuleReference } from '../utils/css-module-reference';
 import { expandClassNames, resolveCssModulePath } from '../utils/css-parser';
 import {
   applyCacheSettings,
@@ -112,6 +113,7 @@ const rule: Rule.RuleModule = {
         const objectName = node.object.name;
         const cssFilePath = cssModuleImports.get(objectName);
         if (!cssFilePath) return;
+        if (!isCssModuleReference(context, node.object)) return;
 
         let accessedClass: string | null = null;
         if (!node.computed && node.property.type === 'Identifier') {

@@ -42,6 +42,40 @@ function nodeLocation(node: postcss.Node): ClassLocation {
     : { line: 0, column: 0 };
 }
 
+// A :global() function can contain nested functions, strings, and comments.
+function stripGlobalFunctions(selector: string): string {
+  let result = '';
+  let depth = 0;
+  let quote = '';
+
+  for (let index = 0; index < selector.length; index++) {
+    const character = selector[index];
+    if (character === '\\') {
+      if (depth === 0) result += selector.slice(index, index + 2);
+      index++;
+    } else if (quote) {
+      if (character === quote) quote = '';
+      if (depth === 0) result += character;
+    } else if (character === '"' || character === "'") {
+      quote = character;
+      if (depth === 0) result += character;
+    } else if (selector.startsWith('/*', index)) {
+      const end = selector.indexOf('*/', index + 2);
+      index = end === -1 ? selector.length : end + 1;
+    } else if (depth === 0 && selector.startsWith(':global(', index)) {
+      depth = 1;
+      index += 7;
+    } else if (depth > 0) {
+      if (character === '(') depth++;
+      else if (character === ')') depth--;
+    } else {
+      result += character;
+    }
+  }
+
+  return result;
+}
+
 /**
  * Parses a CSS/SCSS/LESS string and returns a map of every *local* class name to
  * the source position where it is first defined. The first definition wins, so
@@ -104,8 +138,7 @@ export function parseClassLocations(
 
     if (isInsideGlobalBlock(rule)) return;
 
-    const localSelector = rule.selector
-      .replace(/:global\([^)]*\)/g, '') // strip :global(...) function form
+    const localSelector = stripGlobalFunctions(rule.selector)
       .replace(/:global(?!\()[^,]*/g, '') // strip :global space form up to next comma
       .replace(/\[[^\]]*\]/g, ''); // strip attribute selectors [attr=...]
 
