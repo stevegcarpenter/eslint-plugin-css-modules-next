@@ -83,6 +83,23 @@ describe('no-dynamic-class-access', () => {
     ],
   });
 
+  ruleTester.run('message text', rule, {
+    valid: [],
+    invalid: [
+      {
+        code: `import css from './Button.module.css'; const el = css[name];`,
+        errors: [
+          {
+            message:
+              'Dynamic CSS class access via "css[...]" is restricted. ' +
+              'Use named access ("css.className") or a switch statement ' +
+              'to map values to specific class names.',
+          },
+        ],
+      },
+    ],
+  });
+
   ruleTester.run('dynamic call expression access is flagged', rule, {
     valid: [],
     invalid: [
