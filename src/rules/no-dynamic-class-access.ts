@@ -31,7 +31,7 @@ const rule: Rule.RuleModule = {
     },
     messages: {
       dynamicClassAccess:
-        'Dynamic CSS class access via "{{objectName}}[...] is restricted.". ' +
+        'Dynamic CSS class access via "{{objectName}}[...]" is restricted. ' +
         'Use named access ("{{objectName}}.className") or a switch statement ' +
         'to map values to specific class names.',
     },
