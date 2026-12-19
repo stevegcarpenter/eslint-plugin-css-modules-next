@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.2] - 2026-12-19
+
+### Fixed
+- Classes nested inside a `:global(...)` function, such as `.dark-theme` in `:global(:where(.theme-root).dark-theme)`, are now treated as global. Previously the parser stopped at the first closing parenthesis, so `no-unused-class` reported them as unused and `no-undefined-class` accepted `styles['dark-theme']` (#32).
+- Rules now respect variable scope: a local variable or parameter that shadows a CSS module import is no longer treated as the import (#32).
+- Fixed a misplaced quote in the `no-dynamic-class-access` message, which now reads `Dynamic CSS class access via "styles[...]" is restricted.` (#39).
+
+### Changed
+- Bumped the `postcss` runtime dependency range from `^8.5.28` to `^8.5.35` (#36).
+- Refreshed the README: flat config only (legacy `.eslintrc` is not supported), the Node.js requirement, current diagnostic messages, and previously undocumented behaviour (#34).
+- Development tooling: replaced `tsc` and `oxlint-tsgolint` with tsrs (#37), updated dev dependencies (#36), and required dependency versions to be at least 7 days old before they can be installed (#35). No changes to the published plugin's behaviour.
+
 ## [1.6.1] - 2026-09-28
 
 ### Changed
