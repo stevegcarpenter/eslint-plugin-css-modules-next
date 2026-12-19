@@ -6,3 +6,17 @@ allowBuilds:
 # in minutes). Gives the community time to catch compromised releases before
 # they reach this project. Versions already in pnpm-lock.yaml are unaffected.
 minimumReleaseAge: 10080
+
+# Exact-version exceptions to the 7-day rule. tsrs ships its compiler as
+# per-platform packages, so each one must be listed. Remove these entries once
+# tsrs 7.1.0 is older than 7 days (2026-12-25).
+minimumReleaseAgeExclude:
+  - tsrs@7.1.0
+  - '@tsrs/darwin-arm64@7.1.0'
+  - '@tsrs/darwin-x64@7.1.0'
+  - '@tsrs/linux-arm64-gnu@7.1.0'
+  - '@tsrs/linux-arm64-musl@7.1.0'
+  - '@tsrs/linux-x64-gnu@7.1.0'
+  - '@tsrs/linux-x64-musl@7.1.0'
+  - '@tsrs/win32-arm64@7.1.0'
+  - '@tsrs/win32-x64@7.1.0'
