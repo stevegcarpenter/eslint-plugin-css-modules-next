@@ -50,7 +50,7 @@ Class-like strings that appear as attribute selector values — for example `a[h
 
 ## Installation
 
-Requires Node.js 20.19 or later (the same minimum as ESLint 10).
+The minimum supported Node.js version is aligned with the minimum required by ESLint.
 
 ```sh
 npm install --save-dev eslint-plugin-css-modules-next
