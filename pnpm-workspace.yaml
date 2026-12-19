@@ -1,3 +1,8 @@
 allowBuilds:
   esbuild: true
   lefthook: true
+
+# Refuse to resolve package versions published less than 7 days ago (value is
+# in minutes). Gives the community time to catch compromised releases before
+# they reach this project. Versions already in pnpm-lock.yaml are unaffected.
+minimumReleaseAge: 10080
