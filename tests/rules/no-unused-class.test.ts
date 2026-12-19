@@ -211,6 +211,49 @@ describe('no-unused-class', () => {
   const globalBlockNestedFile = join(fixturesDir, 'GlobalBlockNested.tsx');
   const globalParensFile = join(fixturesDir, 'GlobalParens.tsx');
 
+  ruleTester.run('nested functions inside :global()', rule, {
+    valid: [
+      {
+        filename: fixtureFile,
+        code: `import styles from './global-functions.module.css'; styles.button;`,
+      },
+    ],
+    invalid: [],
+  });
+
+  for (const specifier of ['styles', '* as styles']) {
+    ruleTester.run(`shadowed bindings (${specifier})`, rule, {
+      valid: [
+        {
+          filename: fixtureFile,
+          code: `import ${specifier} from './button.module.css';
+                 styles.container; styles.button;
+                 function render() { const { unused } = styles; return unused; }`,
+        },
+      ],
+      invalid: [
+        'function render(styles) { return styles.unused; }',
+        '{ const styles = {}; styles["unused"]; }',
+        'function render(styles) { const { unused } = styles; return unused; }',
+      ].map((references) => ({
+        filename: fixtureFile,
+        code: `import ${specifier} from './button.module.css';
+               styles.container; styles.button; ${references}`,
+        errors: [
+          {
+            messageId: 'unusedClass',
+            data: {
+              className: 'unused',
+              moduleFile: absFixture('button.module.css'),
+              line: '11',
+              column: '1',
+            },
+          },
+        ],
+      })),
+    });
+  }
+
   ruleTester.run('no-unused-class (:global block)', rule, {
     valid: [
       {

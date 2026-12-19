@@ -117,6 +117,42 @@ describe('no-undefined-class', () => {
   const globalBlockNestedFile = join(fixturesDir, 'GlobalBlockNested.tsx');
   const globalParensFile = join(fixturesDir, 'GlobalParens.tsx');
 
+  ruleTester.run('nested functions inside :global()', rule, {
+    valid: [
+      {
+        filename: fixtureFile,
+        code: `import styles from './global-functions.module.css'; styles.button;`,
+      },
+    ],
+    invalid: ['theme-root', 'dark-theme', 'light-theme'].map((className) => ({
+      filename: fixtureFile,
+      code: `import styles from './global-functions.module.css'; styles['${className}'];`,
+      errors: [{ messageId: 'undefinedClass' }],
+    })),
+  });
+
+  for (const specifier of ['styles', '* as styles']) {
+    ruleTester.run(`shadowed bindings (${specifier})`, rule, {
+      valid: [
+        'function render(styles) { return styles.ghost; }',
+        '{ const styles = {}; styles["ghost"]; }',
+        'function render() { styles.ghost; var styles; }',
+      ].map((references) => ({
+        filename: fixtureFile,
+        code: `import ${specifier} from './button.module.css'; ${references}`,
+      })),
+      invalid: [
+        {
+          filename: fixtureFile,
+          code: `import ${specifier} from './button.module.css';
+                 function render(styles) { return styles.ghost; }
+                 function readImport() { return styles.ghost; }`,
+          errors: [{ messageId: 'undefinedClass' }],
+        },
+      ],
+    });
+  }
+
   ruleTester.run('no-undefined-class (:global block)', rule, {
     valid: [
       {

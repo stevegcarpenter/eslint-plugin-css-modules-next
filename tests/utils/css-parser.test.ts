@@ -584,6 +584,33 @@ describe(':export blocks', () => {
 // ─── :global() selectors ─────────────────────────────────────────────────────
 
 describe(':global() selectors', () => {
+  it.each([
+    ':where(.external).dark-theme',
+    ':is(:where(.external), .dark-theme)',
+    ':where([data-mode=")"], .external).dark-theme',
+    ":where([data-mode=')'], .external).dark-theme",
+    String.raw`:where(.external\)).dark-theme`,
+    ':where(.external /* ) */).dark-theme',
+    ':where(.external /* ( */).dark-theme',
+  ])('excludes the complete nested global selector %s', (selector) => {
+    expectClasses(
+      `.button { :global(${selector}) & { color: inherit; } }`,
+      'button'
+    );
+    expectClasses(`.before:global(${selector}).after {}`, 'before', 'after');
+  });
+
+  it('preserves local classes after a global function inside a pseudo-class', () => {
+    expectClasses(
+      ':where(:global(:is(.external).dark-theme), .button) {}',
+      'button'
+    );
+  });
+
+  it('does not treat global syntax in an attribute string as a scope boundary', () => {
+    expectClasses('[data-selector=":global("] .button {}', 'button');
+  });
+
   it('does not extract classes wrapped in :global()', () => {
     const result = parseClassNames(css`
       .fullWidth {

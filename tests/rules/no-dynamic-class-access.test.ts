@@ -10,6 +10,27 @@ describe('no-dynamic-class-access', () => {
     languageOptions: { ecmaVersion: 2020, sourceType: 'module' },
   });
 
+  for (const specifier of ['styles', '* as styles']) {
+    ruleTester.run(`shadowed bindings (${specifier})`, rule, {
+      valid: [
+        `import ${specifier} from './button.module.css';
+         function render(styles) { return styles[key]; }`,
+        `import ${specifier} from './button.module.css';
+         { const styles = {}; styles[key]; }`,
+        `import ${specifier} from './button.module.css';
+         function render({ styles }) { return styles[key]; }`,
+      ],
+      invalid: [
+        {
+          code: `import ${specifier} from './button.module.css';
+                 function render(styles) { return styles[key]; }
+                 function readImport() { return styles[key]; }`,
+          errors: [{ messageId: 'dynamicClassAccess' }],
+        },
+      ],
+    });
+  }
+
   ruleTester.run('static access patterns are allowed', rule, {
     valid: [
       // Dot notation — always fine
