@@ -51,7 +51,7 @@
     "url": "https://github.com/stevegcarpenter/eslint-plugin-css-modules-next"
   },
   "devDependencies": {
-    "@types/node": "^25.3.3",
+    "@types/node": "^20.19.43",
     "esbuild": "^0.28.2",
     "eslint": "^10.10.0",
     "lefthook": "^2.1.14",
