@@ -15,8 +15,8 @@ This plugin is inspired by [eslint-plugin-css-modules](https://github.com/atfzl/
 
 ## Capabilities
 
-**ESLint v9 and v10**
-Uses flat config format and is fully compatible with ESLint v9 and v10.
+**Flat config**
+Built for ESLint's flat config (`eslint.config.js`). The legacy `.eslintrc` format is not supported; ESLint 10 removed it.
 
 **Pseudo-class selectors**
 Classes referenced inside `:not()`, `:where()`, `:is()`, and `:has()` are correctly treated as local class names. A pattern like `.root { &:not(.selected) { } }` makes `.selected` a valid defined class — `styles.selected` will not produce a false positive. Classes inside `:global()` are correctly excluded since they belong to the global scope.
@@ -27,11 +27,17 @@ Classes defined in nested rules are each tracked as independent local class name
 **`import * as styles` syntax**
 `import * as styles from './Foo.module.css'` works identically to `import styles from './Foo.module.css'`. All rules apply equally to both forms.
 
+**Named imports and destructuring**
+Named imports such as `import { container } from './Foo.module.css'` are checked by `no-undefined-class` and count as usage for `no-unused-class`. Destructuring the import (`const { container } = styles`) also counts as usage for `no-unused-class`.
+
+**Scope-aware references**
+Only references that resolve to the CSS module import are checked. A function parameter or local variable that happens to share the import's name (for example, `function render(styles) { ... }`) is a different variable, so its property accesses are ignored by `no-undefined-class`, `no-unused-class`, and `no-dynamic-class-access`.
+
 **`@keyframes` blocks**
 Animation names in `@keyframes` are never treated as CSS class names. A stylesheet that defines `@keyframes spin { }` and uses `animation: spin 1s infinite` will not report `spin` as a defined or unused class.
 
 **`:global` and `:local` scoping**
-All three forms of `:global` are correctly handled: the function form (`:global(.Foo)`), the space form (`:global .Foo { }`), and the block form (`:global { .Foo { } }`) each exclude their nested classes from the module's local export set. Within a `:global { }` block, `:local(.foo)` re-enables local scope and the class is included as an export.
+All three forms of `:global` are correctly handled: the function form (`:global(.Foo)`), the space form (`:global .Foo { }`), and the block form (`:global { .Foo { } }`) each exclude their nested classes from the module's local export set. The function form excludes its entire argument, including nested functions such as `:global(:where(.theme-root).dark-theme)`, while local classes before or after it are still tracked. Within a `:global { }` block, `:local(.foo)` re-enables local scope and the class is included as an export.
 
 **`@value` declarations**
 Named values exported via `@value name: value;` are included as valid module exports. `styles.name` backed by a `@value` declaration is treated the same as a class name — the plugin validates both.
@@ -43,6 +49,8 @@ Properties declared inside `:export { }` (the ICSS mechanism for publishing arbi
 Class-like strings that appear as attribute selector values — for example `a[href=".notAClass"]` — are stripped before parsing so they never produce phantom class names.
 
 ## Installation
+
+The minimum supported Node.js version is aligned with the minimum required by ESLint.
 
 ```sh
 npm install --save-dev eslint-plugin-css-modules-next
@@ -172,7 +180,7 @@ Errors are surfaced inline in your editor when using the ESLint Extension:
 
 **Severity in recommended:** `error`
 
-Reports when a CSS class is accessed via dot notation on a CSS module import but that class is not defined in the corresponding CSS file. Prevents runtime `undefined` values caused by typos or stale references.
+Reports when a CSS class is accessed on a CSS module import (via dot notation, a string-literal bracket access such as `styles['container']`, or a named import) but that class is not defined in the corresponding CSS file. Prevents runtime `undefined` values caused by typos or stale references.
 
 ```css
 /* Button.module.css */
@@ -184,7 +192,7 @@ Reports when a CSS class is accessed via dot notation on a CSS module import but
 import styles from './Button.module.css';
 
 <div className={styles.container} />  // OK
-<div className={styles.missing} />    // Error: Class "missing" is not defined in CSS module "Button.module.css".
+<div className={styles.missing} />    // Error: Class "missing" is not defined in CSS module /path/to/Button.module.css
 ```
 
 #### Options
@@ -234,7 +242,7 @@ import styles from './Button.module.css';
 <div className={styles.container}>   // OK
   <span className={styles.label} />  // OK
 </div>
-// Error: Class "deprecated" in CSS module "Button.module.css:3" is never used in this file
+// Error: Class "deprecated" in CSS module /path/to/Button.module.css:3:1 is never used in this file.
 ```
 
 #### Options
