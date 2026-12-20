@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-20
+
+### Changed
+- **Breaking:** `no-dynamic-class-access`, which is in the `recommended` config, now reports every use of a default or namespace CSS module import that hides which classes are read, not just `styles[name]`. Code that previously passed may now fail lint. Newly reported patterns (#41):
+  - computed destructuring keys: `const { [name]: cls } = styles`
+  - function arguments: `render(styles)`, `classNames.bind(styles)`, `Object.keys(styles)`
+  - JSX props: `<Child classes={styles} />`
+  - aliases: `const s = styles`, `obj.s = styles`
+  - returns: `return styles`, `() => styles`
+  - exports: `export default styles`, `export { styles }`
+  - spreads: `{ ...styles }`, `foo(...styles)`, `<div {...styles} />`
+  - rest elements: `const { a, ...rest } = styles`
+  - any other use, such as `cond ? styles : other` or a TypeScript cast or non-null assertion
+- Each `no-dynamic-class-access` message now names the pattern it found (#41).
+- Rewrote the `no-dynamic-class-access` README section, with an error example and a statically checkable alternative for each reported pattern (#41).
+
+### Added
+- `allow` option for `no-dynamic-class-access` to stop reporting individual patterns, for example `{ allow: ['argument'] }` for codebases that depend on `classNames.bind(styles)`. Values: `computed-destructuring`, `argument`, `jsx-prop`, `alias`, `return`, `export`, `spread`, `rest`. `styles[name]` and uncategorised uses cannot be allowed (#41).
+
+### Fixed
+- `no-unused-class` no longer reports classes as unused when the styles object is passed somewhere the rule cannot follow, or read with a dynamic key (`styles[name]`, `const { [name]: cls } = styles`). It now reports nothing for that CSS module, whether or not the pattern is allowed (#41).
+- `no-unused-class` no longer treats a computed destructuring key as a class name: `const { [key]: cls } = styles` used to mark a class named `key` as used (#41).
+
+### Migrating from 1.x
+- Run ESLint and replace each newly reported pattern with a direct class access (`styles.foo`, `styles['foo']`, or static destructuring); the README shows an alternative for each.
+- If a pattern can't be removed yet, add it to the `allow` option, or turn `no-dynamic-class-access` off. Classes read through an allowed pattern are not checked by `no-undefined-class`, and `no-unused-class` reports nothing for that CSS module.
+
 ## [1.6.2] - 2026-12-19
 
 ### Fixed
