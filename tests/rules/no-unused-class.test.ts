@@ -638,4 +638,92 @@ styles.localClass;`,
       },
     ],
   });
+
+  const unusedError = (className: string, line: string) => ({
+    messageId: 'unusedClass',
+    data: {
+      className,
+      moduleFile: absFixture('button.module.css'),
+      line,
+      column: '1',
+    },
+  });
+
+  ruleTester.run('escaping styles object — nothing is reported', rule, {
+    valid: [
+      // Classes read inside foo() are unknown, so .button and .unused are not
+      // reported as unused (no-dynamic-class-access reports the escape).
+      {
+        filename: fixtureFile,
+        code: `
+          import styles from './button.module.css';
+          function foo(s) { return s.button; }
+          const a = styles.container;
+          foo(styles);
+        `,
+      },
+      {
+        filename: fixtureFile,
+        code: `
+          import * as styles from './button.module.css';
+          const el = <Child classes={styles} />;
+        `,
+      },
+      {
+        filename: fixtureFile,
+        code: `
+          import styles from './button.module.css';
+          const { container, ...rest } = styles;
+        `,
+      },
+    ],
+    invalid: [
+      // A shadowing parameter passed on is not the import escaping.
+      {
+        filename: fixtureFile,
+        code: `
+          import styles from './button.module.css';
+          function render(styles) { return foo(styles); }
+          const a = styles.container;
+          const b = styles.button;
+        `,
+        errors: [unusedError('unused', '11')],
+      },
+      // typeof reads no class, so it does not stop reporting.
+      {
+        filename: fixtureFile,
+        code: `
+          import styles from './button.module.css';
+          const t = typeof styles;
+          const a = styles.container;
+          const b = styles.button;
+        `,
+        errors: [unusedError('unused', '11')],
+      },
+    ],
+  });
+
+  ruleTester.run('destructuring — computed keys', rule, {
+    valid: [
+      {
+        filename: fixtureFile,
+        code: `
+          import styles from './button.module.css';
+          const { ['container']: c, button, unused } = styles;
+        `,
+      },
+    ],
+    invalid: [
+      // A computed key's variable name is not a class name.
+      {
+        filename: fixtureFile,
+        code: `
+          import styles from './button.module.css';
+          const container = 'button';
+          const { [container]: c, unused } = styles;
+        `,
+        errors: [unusedError('container', '1'), unusedError('button', '6')],
+      },
+    ],
+  });
 });

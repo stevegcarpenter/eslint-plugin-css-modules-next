@@ -5,6 +5,7 @@ import type { JSSyntaxElement, Rule } from 'eslint';
 import type { LocalsConvention } from '../types';
 import { localsConventionSchema } from '../types';
 import { getCachedClassLocations } from '../utils/css-cache';
+import { findEscapingReferences } from '../utils/css-module-escape';
 import { isCssModuleReference } from '../utils/css-module-reference';
 import { isClassUsed, resolveCssModulePath } from '../utils/css-parser';
 import {
@@ -22,6 +23,10 @@ import {
  *   import styles from './styles.module.css';
  *   <div className={styles.container} />   // ✅ used
  *   // .unused is never referenced           // ❌ reported
+ *
+ * If the styles object is passed somewhere the rule cannot follow, such as
+ * `render(styles)`, the classes used there are unknown, so nothing is
+ * reported for that module (no-dynamic-class-access reports the escape).
  */
 const rule: Rule.RuleModule = {
   meta: {
@@ -47,11 +52,17 @@ const rule: Rule.RuleModule = {
     const localsConvention: LocalsConvention = resolveLocalsConvention(context);
     const relativePaths = resolveRelativePaths(context);
 
-    // Map CSS module path → { importNode, usedClasses }
+    // Map CSS module path → { importNode, usedClasses, escapes }
     // Consolidates usages from member expressions, named imports, and destructuring.
+    // `escapes` is set when the styles object is used in a way that hides
+    // which classes are read, so unused classes cannot be known.
     const cssModulesByPath = new Map<
       string,
-      { importNode: JSSyntaxElement; usedClasses: Set<string> }
+      {
+        importNode: JSSyntaxElement;
+        usedClasses: Set<string>;
+        escapes: boolean;
+      }
     >();
 
     // Map import identifier (default/namespace) → CSS module absolute path
@@ -71,6 +82,7 @@ const rule: Rule.RuleModule = {
           cssModulesByPath.set(absoluteCssPath, {
             importNode: node,
             usedClasses: new Set(),
+            escapes: false,
           });
         }
         const entry = cssModulesByPath.get(absoluteCssPath)!;
@@ -81,6 +93,9 @@ const rule: Rule.RuleModule = {
             specifier.type === 'ImportNamespaceSpecifier'
           ) {
             identifierToCssPath.set(specifier.local.name, absoluteCssPath);
+            if (findEscapingReferences(context, specifier).length > 0) {
+              entry.escapes = true;
+            }
           } else if (specifier.type === 'ImportSpecifier') {
             const importedName =
               specifier.imported.type === 'Identifier'
@@ -129,7 +144,7 @@ const rule: Rule.RuleModule = {
 
         for (const prop of node.id.properties) {
           if (prop.type !== 'Property') continue;
-          if (prop.key.type === 'Identifier') {
+          if (!prop.computed && prop.key.type === 'Identifier') {
             entry.usedClasses.add(prop.key.name);
           } else if (
             prop.key.type === 'Literal' &&
@@ -143,8 +158,10 @@ const rule: Rule.RuleModule = {
       'Program:exit'() {
         for (const [
           absolutePath,
-          { importNode, usedClasses },
+          { importNode, usedClasses, escapes },
         ] of cssModulesByPath) {
+          if (escapes) continue;
+
           const definedClasses = getCachedClassLocations(absolutePath);
           if (!definedClasses) continue;
 
