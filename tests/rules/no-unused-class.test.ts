@@ -703,26 +703,57 @@ styles.localClass;`,
     ],
   });
 
-  ruleTester.run('destructuring — computed keys', rule, {
+  ruleTester.run('dynamic keys — nothing is reported', rule, {
     valid: [
+      // A dynamic key could read any class, so .button and .unused are not
+      // reported (no-dynamic-class-access reports the dynamic key).
       {
         filename: fixtureFile,
         code: `
           import styles from './button.module.css';
-          const { ['container']: c, button, unused } = styles;
+          const button = 'button';
+          const { [button]: cls } = styles;
+          const a = styles.container;
+        `,
+      },
+      {
+        filename: fixtureFile,
+        code: `
+          import styles from './button.module.css';
+          const a = styles.container;
+          const b = styles[name];
+        `,
+      },
+      {
+        filename: fixtureFile,
+        code: `
+          import * as styles from './button.module.css';
+          const b = styles[\`\${prefix}Button\`];
         `,
       },
     ],
     invalid: [
-      // A computed key's variable name is not a class name.
+      // Literal keys, computed or not, are static and still counted.
       {
         filename: fixtureFile,
         code: `
           import styles from './button.module.css';
-          const container = 'button';
-          const { [container]: c, unused } = styles;
+          const { ['container']: c } = styles;
+          const b = styles['button'];
         `,
-        errors: [unusedError('container', '1'), unusedError('button', '6')],
+        errors: [unusedError('unused', '11')],
+      },
+      // A dynamic key on a different module does not stop reporting here.
+      {
+        filename: fixtureFile,
+        code: `
+          import styles from './button.module.css';
+          import card from './card.module.css';
+          const a = styles.container;
+          const b = styles.button;
+          const c = card[name];
+        `,
+        errors: [unusedError('unused', '11')],
       },
     ],
   });

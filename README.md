@@ -245,7 +245,7 @@ import styles from './Button.module.css';
 // Error: Class "deprecated" in CSS module /path/to/Button.module.css:3:1 is never used in this file.
 ```
 
-If the styles object is used in a way the rule cannot follow, such as `render(styles)`, `<Child classes={styles} />` or `const { a, ...rest } = styles`, the classes used there are unknown. The rule then reports nothing for that CSS module, instead of reporting classes that may be in use. [`no-dynamic-class-access`](#css-modules-nextno-dynamic-class-access) reports those uses.
+Sometimes the classes read from a CSS module cannot all be known: the styles object is used in a way the rule cannot follow, such as `render(styles)`, `<Child classes={styles} />` or `const { a, ...rest } = styles`, or a class is read with a dynamic key, such as `styles[name]` or `const { [name]: cls } = styles`. The rule then reports nothing for that CSS module, instead of reporting classes that may be in use. [`no-dynamic-class-access`](#css-modules-nextno-dynamic-class-access) reports those uses.
 
 #### Options
 
@@ -359,7 +359,7 @@ Two kinds of use are reported:
 
 When the property key is a runtime value, there is no way to know which class names will actually be accessed without executing the code. When the styles object itself is passed on, the classes are read in code the plugin does not follow: another function, another component, or another file. Either way, the plugin can no longer verify that the accessed classes exist, or detect which CSS classes are unused. The two core rules of this plugin both rely on being able to enumerate every class access statically.
 
-If the styles object is passed on, `no-unused-class` reports nothing for that CSS module rather than reporting classes that may be in use. This happens whether or not the pattern is allowed with the [`allow` option](#allow).
+If the styles object is passed on or read with a dynamic key, `no-unused-class` reports nothing for that CSS module rather than reporting classes that may be in use. This happens whether or not the pattern is allowed with the [`allow` option](#allow).
 
 #### Alternatives
 

@@ -24,9 +24,11 @@ import {
  *   <div className={styles.container} />   // ✅ used
  *   // .unused is never referenced           // ❌ reported
  *
- * If the styles object is passed somewhere the rule cannot follow, such as
- * `render(styles)`, the classes used there are unknown, so nothing is
- * reported for that module (no-dynamic-class-access reports the escape).
+ * If the classes read from the module cannot all be known, nothing is
+ * reported for that module: the styles object is passed somewhere the rule
+ * cannot follow, such as `render(styles)`, or a class is read with a dynamic
+ * key, such as `styles[name]` or `const { [name]: cls } = styles`.
+ * no-dynamic-class-access reports those uses.
  */
 const rule: Rule.RuleModule = {
   meta: {
@@ -52,16 +54,16 @@ const rule: Rule.RuleModule = {
     const localsConvention: LocalsConvention = resolveLocalsConvention(context);
     const relativePaths = resolveRelativePaths(context);
 
-    // Map CSS module path → { importNode, usedClasses, escapes }
+    // Map CSS module path → { importNode, usedClasses, usageUnknown }
     // Consolidates usages from member expressions, named imports, and destructuring.
-    // `escapes` is set when the styles object is used in a way that hides
-    // which classes are read, so unused classes cannot be known.
+    // `usageUnknown` is set when the styles object escapes or is read with a
+    // dynamic key, so the set of classes read cannot be known.
     const cssModulesByPath = new Map<
       string,
       {
         importNode: JSSyntaxElement;
         usedClasses: Set<string>;
-        escapes: boolean;
+        usageUnknown: boolean;
       }
     >();
 
@@ -82,7 +84,7 @@ const rule: Rule.RuleModule = {
           cssModulesByPath.set(absoluteCssPath, {
             importNode: node,
             usedClasses: new Set(),
-            escapes: false,
+            usageUnknown: false,
           });
         }
         const entry = cssModulesByPath.get(absoluteCssPath)!;
@@ -94,7 +96,7 @@ const rule: Rule.RuleModule = {
           ) {
             identifierToCssPath.set(specifier.local.name, absoluteCssPath);
             if (findEscapingReferences(context, specifier).length > 0) {
-              entry.escapes = true;
+              entry.usageUnknown = true;
             }
           } else if (specifier.type === 'ImportSpecifier') {
             const importedName =
@@ -126,8 +128,13 @@ const rule: Rule.RuleModule = {
         ) {
           className = node.property.value;
         }
+        const entry = cssModulesByPath.get(cssPath);
+        if (!entry) return;
         if (className) {
-          cssModulesByPath.get(cssPath)?.usedClasses.add(className);
+          entry.usedClasses.add(className);
+        } else if (node.computed && node.property.type !== 'Literal') {
+          // styles[name] could read any class.
+          entry.usageUnknown = true;
         }
       },
 
@@ -146,11 +153,13 @@ const rule: Rule.RuleModule = {
           if (prop.type !== 'Property') continue;
           if (!prop.computed && prop.key.type === 'Identifier') {
             entry.usedClasses.add(prop.key.name);
-          } else if (
-            prop.key.type === 'Literal' &&
-            typeof prop.key.value === 'string'
-          ) {
-            entry.usedClasses.add(prop.key.value);
+          } else if (prop.key.type === 'Literal') {
+            if (typeof prop.key.value === 'string') {
+              entry.usedClasses.add(prop.key.value);
+            }
+          } else if (prop.computed) {
+            // const { [name]: cls } = styles could read any class.
+            entry.usageUnknown = true;
           }
         }
       },
@@ -158,9 +167,9 @@ const rule: Rule.RuleModule = {
       'Program:exit'() {
         for (const [
           absolutePath,
-          { importNode, usedClasses, escapes },
+          { importNode, usedClasses, usageUnknown },
         ] of cssModulesByPath) {
-          if (escapes) continue;
+          if (usageUnknown) continue;
 
           const definedClasses = getCachedClassLocations(absolutePath);
           if (!definedClasses) continue;
