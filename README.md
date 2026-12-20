@@ -31,7 +31,7 @@ Classes defined in nested rules are each tracked as independent local class name
 Named imports such as `import { container } from './Foo.module.css'` are checked by `no-undefined-class` and count as usage for `no-unused-class`. Destructuring the import (`const { container } = styles`) also counts as usage for `no-unused-class`.
 
 **Scope-aware references**
-Only references that resolve to the CSS module import are checked. A function parameter or local variable that happens to share the import's name (for example, `function render(styles) { ... }`) is a different variable, so its property accesses are ignored by `no-undefined-class`, `no-unused-class`, and `no-dynamic-class-access`.
+Only references that resolve to the CSS module import are checked. A function parameter or local variable that happens to share the import's name (for example, `function render(styles) { ... }`) is a different variable, so its property accesses are ignored by `no-undefined-class`, `no-unused-class`, and `no-dynamic-class-access`. Passing the import into such a function (`render(styles)`) hides which classes are used, so [`no-dynamic-class-access`](#css-modules-nextno-dynamic-class-access) reports it.
 
 **`@keyframes` blocks**
 Animation names in `@keyframes` are never treated as CSS class names. A stylesheet that defines `@keyframes spin { }` and uses `animation: spin 1s infinite` will not report `spin` as a defined or unused class.
@@ -245,6 +245,8 @@ import styles from './Button.module.css';
 // Error: Class "deprecated" in CSS module /path/to/Button.module.css:3:1 is never used in this file.
 ```
 
+Sometimes the classes read from a CSS module cannot all be known: the styles object is used in a way the rule cannot follow, such as `render(styles)`, `<Child classes={styles} />` or `const { a, ...rest } = styles`, or a class is read with a dynamic key, such as `styles[name]` or `const { [name]: cls } = styles`. The rule then reports nothing for that CSS module, instead of reporting classes that may be in use. [`no-dynamic-class-access`](#css-modules-nextno-dynamic-class-access) reports those uses.
+
 #### Options
 
 ##### `localsConvention`
@@ -334,27 +336,42 @@ The shared styles are defined once; each component module composes from them wit
 
 **Severity in recommended:** `error`
 
-Disallows computed property access on CSS module imports where the key is not a static literal. This covers variable lookups, function calls, and template literals with interpolations.
+Disallows any use of a CSS module import that hides which class names are read. Every class access has to be visible in the source, so that `no-undefined-class` can catch typos and `no-unused-class` can tell which classes are unused.
 
-Static string literals in bracket notation (`styles['container']`) are allowed — the class name is known at analysis time and can be verified the same way as dot notation.
+The import may only be used to read classes by name:
 
 ```tsx
 import styles from './Button.module.css';
 
-styles.container          // OK — dot notation
-styles['container']       // OK — static string literal
-styles[name]              // Error — variable
-styles[getClass()]        // Error — function call
-styles[`${x}Button`]     // Error — template literal with interpolation
+styles.container                      // OK — dot notation
+styles['container']                   // OK — static string literal
+const { container, label } = styles;  // OK — static destructuring
+typeof styles                         // OK — reads no class
+type Keys = keyof typeof styles;      // OK — TypeScript type position
 ```
 
-**Why dynamic access is banned**
+Two kinds of use are reported:
 
-When the property key is a runtime value, there is no way to know which class names will actually be accessed without executing the code. That makes it impossible to verify that the accessed class exists in the CSS file, or to detect which CSS classes are unused. The two core rules of this plugin both rely on being able to enumerate every class access statically.
+- **Dynamic keys**, where the class name is only known at runtime: `styles[name]`, `styles[getClass()]`, `` styles[`${x}Button`] `` and `const { [name]: cls } = styles`.
+- **Indirect access**, where the styles object is passed somewhere else and classes are read from it there: `render(styles)`, `<Child classes={styles} />`, `const s = styles`, `export default styles`, `{ ...styles }` and similar.
 
-**Preferred alternative:** use a `switch` statement (or an explicit map) to convert the dynamic value into a known class reference:
+**Why these are banned**
+
+When the property key is a runtime value, there is no way to know which class names will actually be accessed without executing the code. When the styles object itself is passed on, the classes are read in code the plugin does not follow: another function, another component, or another file. Either way, the plugin can no longer verify that the accessed classes exist, or detect which CSS classes are unused. The two core rules of this plugin both rely on being able to enumerate every class access statically.
+
+If the styles object is passed on or read with a dynamic key, `no-unused-class` reports nothing for that CSS module rather than reporting classes that may be in use. This happens whether or not the pattern is allowed with the [`allow` option](#allow).
+
+#### Alternatives
+
+Each reported pattern has an alternative the plugin can check.
+
+**Dynamic key** (`styles[variant]`): use a `switch` statement, or an explicit map, to convert the dynamic value into a known class reference.
 
 ```tsx
+// Error
+const cls = styles[variant];
+
+// OK
 function getButtonClass(variant: 'primary' | 'secondary' | 'ghost') {
   switch (variant) {
     case 'primary':   return styles.primaryButton;
@@ -365,6 +382,168 @@ function getButtonClass(variant: 'primary' | 'secondary' | 'ghost') {
 ```
 
 Every branch references a class name that the plugin can verify statically, so typos and stale references are still caught.
+
+**Computed destructuring key** (`const { [variant]: cls } = styles`): this is a dynamic key in another form. Use the same `switch`, or destructure with static keys.
+
+```tsx
+// Error
+const { [variant]: cls } = styles;
+
+// OK
+const { primaryButton, secondaryButton } = styles;
+const cls = variant === 'primary' ? primaryButton : secondaryButton;
+```
+
+**Function argument** (`render(styles)`): pass the classes the function needs, not the whole object. To pass several, use an object of named classes.
+
+```tsx
+// Error
+function Header(styles) {
+  return <h1 className={styles.title}>Hey</h1>;
+}
+Header(styles);
+
+// OK
+function Header(className: string) {
+  return <h1 className={className}>Hey</h1>;
+}
+Header(styles.title);
+
+// OK — several classes
+Card({ root: styles.card, title: styles.cardTitle });
+```
+
+**`classnames/bind`** (`classNames.bind(styles)`): class names passed to `cx('foo')` are plain strings the plugin cannot link to the CSS. Pass the classes to `classnames` (or `clsx`) directly.
+
+```tsx
+// Error
+import classNames from 'classnames/bind';
+const cx = classNames.bind(styles);
+<div className={cx('button', { active: isActive })} />
+
+// OK
+import classNames from 'classnames';
+<div className={classNames(styles.button, { [styles.active]: isActive })} />
+```
+
+**JSX prop** (`<Child classes={styles} />`): pass the classes the child needs. If the child uses many of them, give it its own CSS module instead.
+
+```tsx
+// Error
+<Child classes={styles} />
+
+// OK
+<Child className={styles.child} />
+<Child classes={{ root: styles.childRoot, title: styles.childTitle }} />
+```
+
+**Alias** (`const s = styles`): use the import directly. For a shorter name, rename the import.
+
+```tsx
+// Error
+const s = styles;
+<div className={s.container} />
+
+// OK
+import s from './Button.module.css';
+<div className={s.container} />
+```
+
+**Return value** (`return styles`): return the class, not the object.
+
+```tsx
+// Error
+function getStyles() {
+  return styles;
+}
+<div className={getStyles().container} />
+
+// OK
+function getContainerClass() {
+  return styles.container;
+}
+<div className={getContainerClass()} />
+```
+
+**Export** (`export default styles`): import the CSS module in each file that uses it, where the plugin checks it. To share particular classes, export those.
+
+```tsx
+// Error
+export default styles;
+
+// OK — in the file that uses the classes
+import styles from './Button.module.css';
+
+// OK — share particular classes
+export const buttonClass = styles.button;
+```
+
+**Spread** (`{ ...styles, extra: 'x' }`): build the object from named classes.
+
+```tsx
+// Error
+const classes = { ...styles, extra: 'x' };
+
+// OK
+const classes = { root: styles.root, label: styles.label, extra: 'x' };
+```
+
+**Rest element** (`const { container, ...rest } = styles`): destructure only the classes you use.
+
+```tsx
+// Error
+const { container, ...rest } = styles;
+
+// OK
+const { container, label, icon } = styles;
+```
+
+**Any other use**, such as `cond ? styles : otherStyles`, `[styles]`, or a TypeScript cast or non-null assertion (`(styles as Record<string, string>)[key]`, `styles!.container`): read the class at each place instead.
+
+```tsx
+// Error
+const s = isCompact ? compactStyles : styles;
+<div className={s.container} />
+
+// OK
+<div className={isCompact ? compactStyles.container : styles.container} />
+```
+
+#### Options
+
+##### `allow`
+
+Type: `Array<"computed-destructuring" | "argument" | "jsx-prop" | "alias" | "return" | "export" | "spread" | "rest">`
+Default: `[]`
+
+Patterns to stop reporting. Use it when a codebase depends on one of these patterns, such as `classNames.bind(styles)`, and cannot move away from it yet. Classes read through an allowed pattern are still not checked: `no-undefined-class` does not see them, and `no-unused-class` reports nothing for the CSS module.
+
+| Value | Allows |
+|-------|--------|
+| `computed-destructuring` | `const { [name]: cls } = styles` |
+| `argument` | `render(styles)`, `classNames.bind(styles)`, `Object.keys(styles)` |
+| `jsx-prop` | `<Child classes={styles} />` |
+| `alias` | `const s = styles`, `obj.s = styles` |
+| `return` | `return styles`, `() => styles` |
+| `export` | `export default styles`, `export { styles }` |
+| `spread` | `{ ...styles }`, `foo(...styles)`, `<div {...styles} />` |
+| `rest` | `const { container, ...rest } = styles` |
+
+```js
+// eslint.config.js
+export default [
+  {
+    rules: {
+      'css-modules-next/no-dynamic-class-access': [
+        'error',
+        { allow: ['argument', 'jsx-prop'] },
+      ],
+    },
+  },
+];
+```
+
+`styles[name]` cannot be allowed, because it is the rule's core check; turn the rule off to allow it. Uses with no category, such as `cond ? styles : other`, cannot be allowed either; disable them line by line with an `eslint-disable` comment.
 
 ## License
 
